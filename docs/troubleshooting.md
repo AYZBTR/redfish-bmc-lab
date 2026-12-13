@@ -2,7 +2,7 @@
 
 Problems hit while building this lab, with cause and fix.
 
-## 1. The reinstall loop that was avoided
+## 1. Reinstall loop after the installer's own reboot
 
 **Risk:** After a PXE reinstall, the installer reboots the VM. On real
 hardware the firmware has already cleared "PXE once", so the reboot goes
@@ -63,7 +63,57 @@ install off halfway. The disk held half an operating system.
 **Fix:** `python rf.py reinstall node02`. A broken server that only needs
 a fresh install is exactly what remote reinstall is for.
 
-## 5. Small Windows traps
+## 5. node02 kept reinstalling after finished installs
+
+**Symptom:** After a remote reinstall, node02 installed, switched itself
+off, and on the next power-on booted from the network and installed
+again. Three installs in a row.
+
+**Diagnosis, step by step:**
+
+1. *Did the installs finish?* VMware's log for each run
+   (`vmware.log`, `vmware-1.log`, ... next to the `.vmx`) shows how it
+   ended. A line from the guest's CPU thread means Ubuntu switched itself
+   off, so the install finished:
+   ```
+   [threadName="vcpu-0"] ConfigDB: Setting softPowerOff = "TRUE"
+   ```
+   A power-off requested from outside shows `VMAutomation_InitiatePowerOff`
+   instead. Every install had finished. (A first reading of the logs got
+   this wrong, because both kinds of power-off also print
+   `VMAutomationPowerOff`. Checking the guest line settled it.)
+2. *Why network first?* The first guess was a leftover
+   `bios.bootOrder = "ethernet0"` line in the `.vmx`. Removing it was not
+   enough: the next boot with no line at all still went to the network.
+3. *What else stores a boot order?* The VM's `.nvram` file, the BIOS's
+   own memory. node02's was last written at 20:23, exactly when the BMC
+   first made it boot from the network. The BIOS had saved "network
+   first" and kept using it.
+
+**Cause:** VMware's BIOS stores the boot order it uses in `.nvram`. With
+no `bios.bootOrder` in the `.vmx`, it falls back to that stored order, so
+one PXE boot made "network first" permanent. With a per-MAC install file
+on pxe-server, network first means reinstall.
+
+**Fix:**
+- node02, powered off: renamed its `.nvram` to `.nvram.old` (VMware
+  creates a fresh one with defaults) and set `bios.bootOrder =
+  "hdd,ethernet0"`. It booted straight from its disk.
+- The BMC now always writes an explicit order: `hdd,ethernet0` for a
+  normal power-on, `ethernet0,hdd` for PXE once, and back to
+  `hdd,ethernet0` right after that boot.
+- Restart `bmc.py` after changing its code. Python loads the code at
+  start, and one failed test here was the old code still running.
+
+**Lessons:**
+- Read the logs before acting, and check a conclusion against a second
+  piece of evidence.
+- An install that looks stuck usually isn't. In the installer log, new
+  `finish:` lines mean progress.
+- Firmware has its own memory. Removing a setting is not the same as
+  setting the value you want.
+
+## 6. Small Windows traps
 
 | Problem | Cause | Fix |
 |---|---|---|

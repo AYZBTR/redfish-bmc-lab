@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from functools import wraps
 from pathlib import Path
 
@@ -104,7 +105,7 @@ def power_state(vmx):
 
 def set_vmx_boot_order(vmx, order):
     """
-    Write (or remove) bios.bootOrder in the VM's .vmx file.
+    Write (or remove) bios.bootOrder in the VM's .vmx file, e.g. "hdd,ethernet0".
 
     VMware reads this only when the VM is powered on, which is why every
     restart here is a full power off + power on, never a warm reset.
@@ -124,17 +125,21 @@ def set_vmx_boot_order(vmx, order):
 
 
 def power_on(sid):
-    """Apply the boot override to the .vmx, then start the VM."""
+    """Write the boot order for this power-on into the .vmx, then start the VM."""
     vmx = SYSTEMS[sid]["vmx"]
     boot = boot_settings(sid)
     target = boot["BootSourceOverrideTarget"] if boot["BootSourceOverrideEnabled"] != "Disabled" else "None"
+    normal = CONFIG.get("normal_boot_order", "hdd,ethernet0")
 
+    # The boot order is always written explicitly, never just removed:
+    # VMware's BIOS saves the order it last used in the VM's .nvram file,
+    # so without the line a VM would keep booting from the network.
     if target == "Pxe":
-        set_vmx_boot_order(vmx, CONFIG.get("pxe_boot_order", "ethernet0"))
+        set_vmx_boot_order(vmx, CONFIG.get("pxe_boot_order", "ethernet0,hdd"))
     elif target == "Hdd":
         set_vmx_boot_order(vmx, "hdd")
     else:
-        set_vmx_boot_order(vmx, None)
+        set_vmx_boot_order(vmx, normal)
 
     vmrun("start", vmx, CONFIG.get("start_mode", "gui"))
 
@@ -143,6 +148,10 @@ def power_on(sid):
         state = load_state()
         state[sid] = dict(NO_OVERRIDE)
         save_state(state)
+        # VMware has read the .vmx by now. Put the normal order back, so a
+        # later power-on from VMware's own button boots from the disk too.
+        time.sleep(3)
+        set_vmx_boot_order(vmx, normal)
 
 
 # ---------------------------------------------------------------- resources

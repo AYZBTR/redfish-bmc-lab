@@ -5,7 +5,7 @@
   "username": "admin",
   "password": "change-me",
   "start_mode": "gui",
-  "pxe_boot_order": "ethernet0",
+  "pxe_boot_order": "ethernet0,hdd",
   "systems": {
     "node01": {
       "vmx": "C:\\PROJECTS\\VMs\\node01\\node01.vmx",
@@ -15,5 +15,6 @@
       "vmx": "C:\\PROJECTS\\VMs\\node02\\Ubuntu 64-bit (2).vmx",
       "mac": "00:50:56:2e:28:90"
     }
-  }
+  },
+  "normal_boot_order": "hdd,ethernet0"
 }

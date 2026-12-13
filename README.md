@@ -60,18 +60,50 @@ Errors use the Redfish error format and real HTTP status codes: 401
 without a login, 400 for an invalid value, 404 for an unknown server,
 409 for "already on" or "already off".
 
+Power control on node01: graceful shutdown, power on, a rejected second
+"On", force restart, force off and on again:
+
+![Power control through the BMC](docs/screenshots/rf-power-control.png)
+
+The same actions seen from monitoring. After `GracefulShutdown`, Grafana
+shows node01 DOWN (node02 is DOWN too, because it is being reinstalled):
+
+![Commands: shutdown, power on, restart](docs/screenshots/rf-shutdown-on-restart.png)
+
+![Grafana: node01 DOWN after the graceful shutdown](docs/screenshots/grafana-node01-down.png)
+
+After `On` and `ForceRestart`, node01 is UP again with an uptime of
+36 seconds, which proves it really restarted:
+
+![Grafana: node01 UP after the restart](docs/screenshots/grafana-node01-up.png)
+
 ### Emulating "boot from PXE once"
 
 On real hardware the BMC sets a one-time flag in the firmware. VMware
-has no such flag, so the BMC:
+has no such flag, so the BMC sets the boot order in the VM's `.vmx` file
+before every power-on:
 
-1. writes `bios.bootOrder = "ethernet0"` into the VM's `.vmx` file
-2. powers the VM **off and on** (a warm reset would not re-read the file)
-3. marks the override as used, and removes the line before the next
-   power-on
+| Power-on | `bios.bootOrder` |
+|---|---|
+| Normal | `hdd,ethernet0`: disk first, network only if the disk is empty |
+| PXE once | `ethernet0,hdd`, then back to `hdd,ethernet0` a few seconds after start |
+
+Every restart is a full power off and on, because VMware reads the `.vmx`
+only at power-on. The order is always written explicitly, never just
+removed: VMware's BIOS remembers the last order it used in the VM's
+`.nvram` file, and without the line it keeps using it (see
+[troubleshooting](docs/troubleshooting.md#5-node02-kept-reinstalling-after-finished-installs)).
 
 A backup of each `.vmx` is kept as `<name>.vmx.bmc-backup` the first time
 it is edited.
+
+Tested safely on node01, which has no per-MAC install file: the override
+shows `Pxe (Once)`, node01 boots from the network into the PXE menu, and
+afterwards the override is back to `none`.
+
+![Setting PXE once](docs/screenshots/rf-pxe-once.png)
+
+![node01 in the PXE menu after the override](docs/screenshots/pxe-once-boot-menu.png)
 
 ## Remote reinstall
 
@@ -105,6 +137,11 @@ installer kernel:
 While it rebuilds, Grafana shows it DOWN and node01 stays UP:
 
 ![Grafana during the reinstall](docs/screenshots/grafana-node02-down.png)
+
+After the install, node02 switches itself off. `rf.py power node02 On`
+boots it from the new disk, and it is back in Grafana:
+
+![Grafana after the reinstall](docs/screenshots/grafana-node02-up.png)
 
 ## Usage
 
@@ -143,7 +180,7 @@ gitignored, because the config holds the BMC password.
 
 For the reinstall to work, the PXE lab's autoinstall template must end
 with `shutdown: poweroff`. See
-[troubleshooting](docs/troubleshooting.md#1-the-reinstall-loop-that-was-avoided).
+[troubleshooting](docs/troubleshooting.md#1-reinstall-loop-after-the-installers-own-reboot).
 
 ## Limitations
 
@@ -152,7 +189,9 @@ with `shutdown: poweroff`. See
 - **HTTP with Basic auth, bound to 127.0.0.1.** Real BMCs use HTTPS and
   sit on a separate management network. Do not expose this one.
 - **One-time boot is emulated** through the `.vmx` file, so it only
-  takes effect on a full power-on (see above).
+  takes effect on a full power-on (see above). Power nodes on through the
+  BMC, not VMware's own button, so the BMC stays in charge of the boot
+  order.
 - **pxe-server is not managed by the BMC.** It is infrastructure that
   everything else depends on, so it runs all the time.
 
