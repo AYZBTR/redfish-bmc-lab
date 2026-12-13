@@ -1,0 +1,5 @@
+# Local settings with the BMC password, and runtime state
+config.json
+state.json
+.venv/
+__pycache__/

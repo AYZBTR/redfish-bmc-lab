@@ -1,0 +1,19 @@
+{
+  "vmrun": "C:\\Program Files (x86)\\VMware\\VMware Workstation\\vmrun.exe",
+  "listen": "127.0.0.1",
+  "port": 8000,
+  "username": "admin",
+  "password": "change-me",
+  "start_mode": "gui",
+  "pxe_boot_order": "ethernet0",
+  "systems": {
+    "node01": {
+      "vmx": "C:\\PROJECTS\\VMs\\node01\\node01.vmx",
+      "mac": "00:0c:29:99:7d:28"
+    },
+    "node02": {
+      "vmx": "C:\\PROJECTS\\VMs\\node02\\Ubuntu 64-bit (2).vmx",
+      "mac": "00:50:56:2e:28:90"
+    }
+  }
+}
